@@ -1,0 +1,21 @@
+---
+# Debian already audits the system daily with Lynis (lynis.timer). This role adds what is missing:
+# being told about new findings. false makes every entry point do nothing.
+lynis_enabled: true
+
+# When Debian's audit runs, as a systemd calendar expression. Empty keeps Debian's daily timer.
+lynis_audit_calendar: ""
+
+# A command that takes new findings, called like mail(1), for example /usr/bin/mail. Empty sends
+# nothing.
+lynis_alert_command: ""
+
+# false sends each finding once; true sends all current findings after every audit.
+lynis_alert_repeat: false
+
+# false sends warnings only.
+lynis_alert_suggestions: true
+
+# For the "skip" entry point: findings to ignore. See the README.
+lynis_skip_name: ""
+lynis_skip_tests: []

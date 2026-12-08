@@ -1,0 +1,177 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the state of Debian's timer
+      ansible.builtin.systemd_service:
+        name: lynis.timer
+      register: timer
+
+    - name: Look for overrides
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ item }}"
+      loop: [lynis.service.d/lynis_notify.conf, lynis.timer.d/lynis_schedule.conf]
+      register: overrides
+
+    - name: Assert that Debian's audit is left as it is
+      ansible.builtin.assert:
+        that:
+          - timer.status.UnitFileState == 'enabled'
+          - overrides.results | selectattr('stat.exists') | list | length == 0
+
+    - name: Install a notifier that records how it is called
+      ansible.builtin.copy:
+        dest: /usr/local/bin/notify-test
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          { echo "$*"; cat; } >>/root/notified
+
+    - name: Set a schedule and the notifier
+      ansible.builtin.include_role:
+        name: lwojcik.debian_lynis
+      vars:
+        lynis_audit_calendar: "Mon *-*-* 04:00"
+        lynis_alert_command: /usr/local/bin/notify-test
+
+    - name: Read when the audit runs next
+      ansible.builtin.systemd_service:
+        name: lynis.timer
+      register: scheduled
+
+    - name: Assert that the new schedule applies
+      ansible.builtin.assert:
+        that:
+          - "'Mon *-*-* 04:00' in scheduled.status.TimersCalendar"
+          - scheduled.status.ActiveState == 'active'
+
+    - name: Run Debian's audit
+      ansible.builtin.systemd_service:
+        name: lynis.service
+        state: started
+
+    - name: Wait for the findings to be sent
+      ansible.builtin.wait_for:
+        path: /var/lib/lynis-findings/reported
+        timeout: 60
+
+    - name: Read what the notifier got
+      ansible.builtin.command: cat /root/notified
+      register: first
+      changed_when: false
+
+    - name: Assert that the first mail lists the findings, without the skipped one
+      ansible.builtin.assert:
+        that:
+          - first.stdout is search('^-s Lynis. [0-9]+ new findings on \S+ root')
+          - "'New suggestions:' in first.stdout"
+          - "'DEB-0811' in first.stdout"
+          - "'DEB-0810' not in first.stdout"
+          - "'more than 4 months old' not in first.stdout"
+
+    - name: Send again without anything new
+      ansible.builtin.shell: rm /root/notified && systemctl start lynis-notify.service && test ! -e /root/notified
+      changed_when: true
+
+    - name: Forget one reported finding, as if it were new
+      ansible.builtin.lineinfile:
+        path: /var/lib/lynis-findings/reported
+        regexp: DEB-0811
+        state: absent
+
+    - name: Send it
+      ansible.builtin.systemd_service:
+        name: lynis-notify.service
+        state: started
+
+    - name: Read what the notifier got this time
+      ansible.builtin.command: cat /root/notified
+      register: one
+      changed_when: false
+
+    - name: Assert that only the new finding is sent
+      ansible.builtin.assert:
+        that:
+          - "'1 new findings' in one.stdout"
+          - "'DEB-0811' in one.stdout"
+          - "'DEB-0280' not in one.stdout"
+
+    - name: Break the notifier and make a finding new again
+      ansible.builtin.shell: |
+        printf '#!/bin/sh\nexit 1\n' >/usr/local/bin/notify-test
+        sed -i '/DEB-0811/d' /var/lib/lynis-findings/reported
+        if /usr/local/sbin/lynis-findings notify; then exit 1; fi
+        if grep -q DEB-0811 /var/lib/lynis-findings/reported; then exit 1; fi
+      changed_when: true
+
+    # A fresh system may have no warnings, so add one to the report.
+    - name: Add a warning to the report
+      ansible.builtin.lineinfile:
+        path: /var/log/lynis-report.dat
+        line: "warning[]=TEST-0001|A test warning|-|-|"
+
+    - name: Install the recording notifier again
+      ansible.builtin.copy:
+        dest: /usr/local/bin/notify-test
+        mode: "0755"
+        content: |
+          #!/bin/sh
+          { echo "$*"; cat; } >/root/notified
+
+    - name: Ask for warnings only, on every audit
+      ansible.builtin.include_role:
+        name: lwojcik.debian_lynis
+      vars:
+        lynis_alert_command: /usr/local/bin/notify-test
+        lynis_alert_repeat: true
+        lynis_alert_suggestions: false
+
+    - name: Send twice
+      ansible.builtin.shell: |
+        set -e
+        /usr/local/sbin/lynis-findings notify
+        rm /root/notified
+        /usr/local/sbin/lynis-findings notify
+        cat /root/notified
+      register: repeated
+      changed_when: true
+
+    - name: Assert that the warning is sent again and no suggestions are
+      ansible.builtin.assert:
+        that:
+          - repeated.stdout is search('^-s Lynis. [0-9]+ findings on ')
+          - "'TEST-0001' in repeated.stdout"
+          - "'DEB-0811' not in repeated.stdout"
+          - "'uggestions' not in repeated.stdout"
+
+    - name: Skip another finding and audit
+      ansible.builtin.include_role:
+        name: lwojcik.debian_lynis
+        tasks_from: "{{ item }}"
+      loop: [skip, audit]
+      vars:
+        lynis_skip_name: second
+        lynis_skip_tests: [DEB-0811]
+
+    - name: Assert that both lists apply
+      ansible.builtin.assert:
+        that:
+          - "'Hardening index:' in lynis_audit.stdout"
+          - "'DEB-0810' not in lynis_audit.stdout"
+          - "'DEB-0811' not in lynis_audit.stdout"
+          - "'DEB-0280' in lynis_audit.stdout or 'not yet reported: 0' in lynis_audit.stdout"
+
+    - name: Remove the settings again
+      ansible.builtin.include_role:
+        name: lwojcik.debian_lynis
+
+    - name: Look for overrides once more
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ item }}"
+      loop: [lynis.service.d/lynis_notify.conf, lynis.timer.d/lynis_schedule.conf, lynis-notify.service]
+      register: removed
+
+    - name: Assert that Debian's audit is as it was
+      ansible.builtin.assert:
+        that: removed.results | selectattr('stat.exists') | list | length == 0

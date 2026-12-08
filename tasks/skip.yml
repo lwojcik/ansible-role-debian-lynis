@@ -1,0 +1,36 @@
+---
+- name: Check whether Lynis is installed
+  ansible.builtin.stat:
+    path: /etc/lynis
+  register: lynis_conf
+  when: lynis_enabled | bool
+
+- name: Write or remove the list of skipped findings
+  when:
+    - lynis_enabled | bool
+    - lynis_conf.stat.exists
+  block:
+    - name: Check the name and the tests
+      ansible.builtin.assert:
+        that:
+          - lynis_skip_name is match('^[A-Za-z0-9_-]+$')
+          - lynis_skip_tests | reject('match', '^(#.*|[A-Za-z0-9_-]+(:\S+)?)$') | list | length == 0
+        fail_msg: >-
+          lynis_skip_name may hold only letters, digits, "_" and "-", and lynis_skip_tests only test
+          IDs such as BOOT-5122 or KRNL-6000:kernel.modules_disabled, and comments starting with "#".
+        quiet: true
+
+    # Lynis reads only default.prf and custom.prf, so every list is a marked block in the latter.
+    - name: Write the list
+      ansible.builtin.blockinfile:
+        path: /etc/lynis/custom.prf
+        marker: "# {mark} lwojcik.debian_lynis {{ lynis_skip_name }}"
+        block: |
+          {% for test in lynis_skip_tests %}
+          {{ test if test.startswith('#') else 'skip-test=' ~ test }}
+          {% endfor %}
+        state: "{{ 'present' if lynis_skip_tests | length > 0 else 'absent' }}"
+        create: true
+        owner: root
+        group: root
+        mode: "0644"

@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: debian_lynis
+  namespace: lwojcik
+  author: Łukasz Wójcik
+  description: Get told about new findings of Debian's daily Lynis security audit.
+  license: MIT
+  min_ansible_version: "2.21"
+  platforms:
+    - name: Debian
+      versions: [trixie]
+  galaxy_tags: [lynis, debian, security, audit, hardening]
+dependencies: []

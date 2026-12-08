@@ -1,0 +1,75 @@
+#!/bin/sh
+# Managed by Ansible. Works on the report of the last Lynis audit.
+#   lynis-findings show     print the score, the warnings and what has not been reported yet
+#   lynis-findings notify   send the findings
+set -eu
+report=/var/log/lynis-report.dat
+state=/var/lib/lynis-findings/reported
+alert_command={{ lynis_alert_command | quote }}
+alert_repeat={{ 'true' if lynis_alert_repeat | bool else 'false' }}
+alert_suggestions={{ 'true' if lynis_alert_suggestions | bool else 'false' }}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+[ -r "$report" ] || { echo "No Lynis report at $report." >&2; exit 1; }
+
+# One line per finding: kind|test|text|details|solution|. The notice that this Lynis release is old
+# is left out: Debian's package is updated through apt.
+sed -n 's/^\(warning\)\[\]=/\1|/p; s/^\(suggestion\)\[\]=/\1|/p' "$report" |
+    grep -v '^suggestion|LYNIS|' | LC_ALL=C sort -u >"$work/current" || :
+touch "$work/reported"
+[ -f "$state" ] && cp "$state" "$work/reported"
+LC_ALL=C comm -23 "$work/current" "$work/reported" >"$work/new"
+
+# list <kind> <file> <heading>
+list() {
+    grep -q "^$1|" "$2" || return 0
+    printf '\n%s:\n' "$3"
+    awk -F'|' -v kind="$1" '$1 == kind {
+        printf "  %s  %s%s\n", $2, $3, ($4 == "" || $4 == "-") ? "" : " (" $4 ")"
+    }' "$2"
+}
+count() {
+    grep -c . "$1" || :
+}
+
+case ${1:-} in
+    show)
+        echo "Hardening index: $(sed -n 's/^hardening_index=//p' "$report")/100"
+        echo "Findings: $(count "$work/current"), not yet reported: $(count "$work/new")"
+        list warning "$work/current" "Warnings"
+        list suggestion "$work/new" "Suggestions not yet reported"
+        ;;
+    notify)
+        [ -n "$alert_command" ] || { echo "No alert command is set." >&2; exit 1; }
+        if [ "$alert_suggestions" = false ]; then
+            grep '^warning|' "$work/current" >"$work/wanted" || :
+        else
+            cp "$work/current" "$work/wanted"
+        fi
+        if [ "$alert_repeat" = true ]; then
+            cp "$work/wanted" "$work/send"
+            new="" warnings=Warnings suggestions=Suggestions
+        else
+            LC_ALL=C comm -23 "$work/wanted" "$work/reported" >"$work/send"
+            new="new " warnings="New warnings" suggestions="New suggestions"
+        fi
+        if [ -s "$work/send" ]; then
+            {
+                echo "Hardening index: $(sed -n 's/^hardening_index=//p' "$report")/100"
+                list warning "$work/send" "$warnings"
+                list suggestion "$work/send" "$suggestions"
+                printf '\nDetails of a finding on the server: sudo lynis show details <test>\n'
+            } >"$work/message"
+            "$alert_command" -s "Lynis: $(count "$work/send") ${new}findings on $(hostname)" root <"$work/message"
+        fi
+        # Only after sending worked, so a failed send is tried again. Findings that are gone are
+        # forgotten, and reported again if they come back.
+        install -d -m 700 "${state%/*}"
+        install -m 600 "$work/wanted" "$state"
+        ;;
+    *)
+        echo "Usage: lynis-findings show|notify" >&2
+        exit 2
+        ;;
+esac

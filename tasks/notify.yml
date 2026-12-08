@@ -1,0 +1,52 @@
+---
+- name: Send new findings after each audit
+  when: lynis_alert_command | length > 0
+  block:
+    - name: Look at the notifier
+      ansible.builtin.stat:
+        path: "{{ lynis_alert_command }}"
+        follow: true
+      register: lynis_alert
+
+    - name: Assert that the notifier can run
+      ansible.builtin.assert:
+        that:
+          - lynis_alert.stat.exists
+          - lynis_alert.stat.executable
+        fail_msg: lynis_alert_command ({{ lynis_alert_command }}) is not an executable file on this server.
+        quiet: true
+
+    - name: Create the directory for the audit's override
+      ansible.builtin.file:
+        path: /etc/systemd/system/lynis.service.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the unit that sends new findings, and start it after each audit
+      ansible.builtin.template:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - {src: lynis-notify.service.j2, dest: /etc/systemd/system/lynis-notify.service}
+        - {src: lynis-notify.conf.j2, dest: /etc/systemd/system/lynis.service.d/lynis_notify.conf}
+      register: lynis_notify_units
+
+- name: Remove the notifications when no command is set
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/lynis.service.d/lynis_notify.conf
+    - /etc/systemd/system/lynis-notify.service
+  register: lynis_notify_removed
+  when: lynis_alert_command | length == 0
+
+- name: Load the changed units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: lynis_notify_units is changed or lynis_notify_removed is changed

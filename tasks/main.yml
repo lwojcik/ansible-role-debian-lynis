@@ -1,0 +1,33 @@
+---
+- name: Set up Lynis
+  when: lynis_enabled | bool
+  block:
+    - name: Gather the facts needed to check the system
+      ansible.builtin.setup:
+        gather_subset: [min]
+      when: ansible_facts.os_family is not defined
+
+    - name: Check that this is a Debian system
+      ansible.builtin.assert:
+        that: ansible_facts.os_family == 'Debian'
+        fail_msg: This role supports Debian only.
+        quiet: true
+
+    - name: Install Lynis
+      ansible.builtin.apt:
+        name: lynis
+        state: present
+
+    - name: Install the script that finds what is new
+      ansible.builtin.template:
+        src: lynis-findings.j2
+        dest: /usr/local/sbin/lynis-findings
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Set the schedule of the audit
+      ansible.builtin.include_tasks: schedule.yml
+
+    - name: Set the notifications of the audit
+      ansible.builtin.include_tasks: notify.yml

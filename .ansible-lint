@@ -1,0 +1,4 @@
+---
+skip_list:
+  # The variables are prefixed lynis_, after the tool, not debian_lynis_.
+  - var-naming[no-role-prefix]

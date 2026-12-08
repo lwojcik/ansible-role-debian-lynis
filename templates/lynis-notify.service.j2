@@ -1,0 +1,7 @@
+# Managed by Ansible
+[Unit]
+Description=Send new findings of the Lynis audit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lynis-findings notify

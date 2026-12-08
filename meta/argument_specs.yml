@@ -1,0 +1,49 @@
+argument_specs:
+  main:
+    short_description: Install Lynis and set the schedule and notifications of Debian's daily audit.
+    options:
+      lynis_enabled:
+        type: bool
+        description: false makes every entry point of this role do nothing.
+        default: true
+      lynis_audit_calendar:
+        type: str
+        description: When the audit runs, as a systemd calendar expression. Empty keeps Debian's schedule.
+        default: ""
+      lynis_alert_command:
+        type: str
+        description: Command called like mail(1) with the findings. Empty sends nothing.
+        default: ""
+      lynis_alert_repeat:
+        type: bool
+        description: false sends each finding once; true sends all current findings after every audit.
+        default: false
+      lynis_alert_suggestions:
+        type: bool
+        description: false sends warnings only.
+        default: true
+  skip:
+    short_description: Ignore a named list of findings. Does nothing if Lynis is not installed.
+    options:
+      lynis_enabled:
+        type: bool
+        description: false makes every entry point of this role do nothing.
+        default: true
+      lynis_skip_name:
+        type: str
+        description: Names the list in /etc/lynis/custom.prf; letters, digits, "_" and "-".
+        required: true
+      lynis_skip_tests:
+        type: list
+        elements: str
+        description: >-
+          Test IDs such as BOOT-5122 or KRNL-6000:kernel.modules_disabled; items starting with "#"
+          are written as comments. An empty list removes the list.
+        required: true
+  audit:
+    short_description: Run an audit now and show the result. Does nothing if main has not run.
+    options:
+      lynis_enabled:
+        type: bool
+        description: false makes every entry point of this role do nothing.
+        default: true

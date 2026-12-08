@@ -1,0 +1,26 @@
+---
+- name: Check whether the role is set up
+  ansible.builtin.stat:
+    path: /usr/local/sbin/lynis-findings
+  register: lynis_script
+  when: lynis_enabled | bool
+
+- name: Audit the system and show the result
+  when:
+    - lynis_enabled | bool
+    - lynis_script.stat.exists
+  block:
+    - name: Run a Lynis audit
+      ansible.builtin.command:
+        argv: [lynis, audit, system, --quick, --no-colors, --quiet]
+      changed_when: false
+
+    - name: Read the result
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/lynis-findings, show]
+      register: lynis_audit
+      changed_when: false
+
+    - name: Show the result
+      ansible.builtin.debug:
+        msg: "{{ lynis_audit.stdout_lines }}"
