@@ -1,5 +1,7 @@
 # lwojcik.debian_lynis
 
+[![CircleCI](https://dl.circleci.com/status-badge/img/circleci/V1dwBRtheV4cbV1fcyMadH/AE88FR2BukHX676GabC33L/tree/main.svg?style=shield)](https://dl.circleci.com/status-badge/redirect/circleci/V1dwBRtheV4cbV1fcyMadH/AE88FR2BukHX676GabC33L/tree/main)
+
 Debian already audits your system every day with [Lynis](https://cisofy.com/lynis/), but tells nobody. This role sends you the results.
 
 Supported and tested: Debian 13 (trixie), ansible-core 2.21 or newer.
