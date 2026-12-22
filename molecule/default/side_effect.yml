@@ -43,9 +43,36 @@
           ansible.builtin.set_fact:
             refused_3: true
 
-    - name: Assert that all three were refused
+    - name: Try a bad test ID in lynis_skips
+      block:
+        - name: Skip a bad test ID through lynis_skips
+          ansible.builtin.include_role:
+            name: lwojcik.debian_lynis
+            tasks_from: skip
+          vars:
+            lynis_skips:
+              x: ["BOOT 5122"]
+      rescue:
+        - name: Note that a bad test ID in lynis_skips was refused
+          ansible.builtin.set_fact:
+            refused_4: true
+
+    - name: Try a skip without any list
+      block:
+        - name: Call skip without any list
+          ansible.builtin.include_role:
+            name: lwojcik.debian_lynis
+            tasks_from: skip
+      rescue:
+        - name: Note that a skip without any list was refused
+          ansible.builtin.set_fact:
+            refused_5: true
+
+    - name: Assert that all were refused
       ansible.builtin.assert:
         that:
           - refused_1 | default(false)
           - refused_2 | default(false)
           - refused_3 | default(false)
+          - refused_4 | default(false)
+          - refused_5 | default(false)

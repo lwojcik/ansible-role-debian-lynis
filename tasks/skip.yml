@@ -5,32 +5,45 @@
   register: lynis_conf
   when: lynis_enabled | bool
 
-- name: Write or remove the list of skipped findings
+# Every list in lynis_skips, and the one named by lynis_skip_name.
+- name: Write or remove the lists of skipped findings
   when:
     - lynis_enabled | bool
     - lynis_conf.stat.exists
+  vars:
+    lynis_skip_lists: >-
+      {{ lynis_skips | combine({lynis_skip_name: lynis_skip_tests} if lynis_skip_name | length > 0 else {}) }}
   block:
-    - name: Check the name and the tests
+    - name: Check the names and the tests
       ansible.builtin.assert:
         that:
-          - lynis_skip_name is match('^[A-Za-z0-9_-]+$')
-          - lynis_skip_tests | reject('match', '^(#.*|[A-Za-z0-9_-]+(:\S+)?)$') | list | length == 0
+          - lynis_skip_lists | length > 0
+          - lynis_skip_lists.keys() | reject('match', '^[A-Za-z0-9_-]+$') | list | length == 0
+          - lynis_skip_lists.values() | select('string') | list | length == 0
+          - lynis_skip_lists.values() | reject('iterable') | list | length == 0
+          - lynis_skip_lists.values() | flatten | reject('match', '^(#.*|[A-Za-z0-9_-]+(:\S+)?)$') | list | length == 0
         fail_msg: >-
-          lynis_skip_name may hold only letters, digits, "_" and "-", and lynis_skip_tests only test
-          IDs such as BOOT-5122 or KRNL-6000:kernel.modules_disabled, and comments starting with "#".
+          Give lynis_skips (a name for each list of tests), or lynis_skip_name and lynis_skip_tests.
+          Names may hold only letters, digits, "_" and "-"; each list holds only test IDs such as
+          BOOT-5122 or KRNL-6000:kernel.modules_disabled, and comments starting with "#".
         quiet: true
 
     # Lynis reads only default.prf and custom.prf, so every list is a marked block in the latter.
-    - name: Write the list
+    - name: Write or remove the lists
       ansible.builtin.blockinfile:
         path: /etc/lynis/custom.prf
-        marker: "# {mark} lwojcik.debian_lynis {{ lynis_skip_name }}"
+        marker: "# {mark} lwojcik.debian_lynis {{ lynis_skip_list.key }}"
         block: |
-          {% for test in lynis_skip_tests %}
+          {% for test in lynis_skip_list.value %}
           {{ test if test.startswith('#') else 'skip-test=' ~ test }}
           {% endfor %}
-        state: "{{ 'present' if lynis_skip_tests | length > 0 else 'absent' }}"
+        state: "{{ 'present' if lynis_skip_list.value | length > 0 else 'absent' }}"
         create: true
         owner: root
         group: root
         mode: "0644"
+      loop: "{{ lynis_skip_lists | dict2items }}"
+      # The role may be included in a caller's loop, which already uses "item".
+      loop_control:
+        loop_var: lynis_skip_list
+        label: "{{ lynis_skip_list.key }}"
