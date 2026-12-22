@@ -43,8 +43,19 @@ Run it with `become: true`.
 | Entry point | What it does                                                                                     |
 | ----------- | ------------------------------------------------------------------------------------------------ |
 | `main`      | Installs Lynis, and sets the schedule and notifications of Debian's audit.                       |
-| `skip`      | Ignores a named list of findings. Other playbooks can add their own, next to what causes them.   |
+| `skip`      | Ignores named lists of findings. Other playbooks can add their own, next to what causes them.    |
 | `audit`     | Runs an audit now and prints the score, the warnings and the suggestions you have not been sent. |
+
+To keep every list in one place, such as your group variables, give them all to one call with `lynis_skips`:
+
+```yaml
+lynis_skips:
+  hosted:
+    - "# The provider's console bypasses a boot loader password."
+    - BOOT-5122
+  # An empty list removes a list that is no longer wanted.
+  old_app: []
+```
 
 ## Variables
 
@@ -55,8 +66,9 @@ Run it with `become: true`.
 | `lynis_alert_command`     | `""`    | `main`  | Command that gets the findings, such as `/usr/bin/mail`. Empty sends nothing.                                                                                                                               |
 | `lynis_alert_repeat`      | `false` | `main`  | `false` sends each finding once. `true` sends all current findings after every audit.                                                                                                                       |
 | `lynis_alert_suggestions` | `true`  | `main`  | `false` sends warnings only, not suggestions.                                                                                                                                                               |
-| `lynis_skip_name`         |         | `skip`  | Required. Names a list, so it can be replaced or removed later. Letters, digits, `_` and `-`.                                                                                                               |
-| `lynis_skip_tests`        | `[]`    | `skip`  | Required. Test IDs to ignore; items starting with `#` are comments. `[]` removes the list.                                                                                                                  |
+| `lynis_skip_name`         | `""`    | `skip`  | Names a list, so it can be replaced or removed later. Letters, digits, `_` and `-`.                                                                                                                         |
+| `lynis_skip_tests`        | `[]`    | `skip`  | Test IDs to ignore; items starting with `#` are comments. `[]` removes the list.                                                                                                                            |
+| `lynis_skips`             | `{}`    | `skip`  | Several lists at once, each name with its tests, such as `{hosted: [BOOT-5122]}`. Give this, `lynis_skip_name`, or both.                                                                                    |
 
 ## Notifications
 

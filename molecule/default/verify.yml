@@ -175,3 +175,27 @@
     - name: Assert that Debian's audit is as it was
       ansible.builtin.assert:
         that: removed.results | selectattr('stat.exists') | list | length == 0
+
+    - name: Write one list and remove another through lynis_skips
+      ansible.builtin.include_role:
+        name: lwojcik.debian_lynis
+        tasks_from: skip
+      vars:
+        lynis_skips:
+          from_dict: ["# Written from the dict.", TEST-0002]
+          second: []
+
+    - name: Read the lists
+      ansible.builtin.command: cat /etc/lynis/custom.prf
+      register: custom_prf
+      changed_when: false
+
+    - name: Assert that lynis_skips writes and removes lists next to lynis_skip_name
+      ansible.builtin.assert:
+        that:
+          - "'# BEGIN lwojcik.debian_lynis from_dict' in custom_prf.stdout"
+          - "'# Written from the dict.' in custom_prf.stdout"
+          - "'skip-test=TEST-0002' in custom_prf.stdout"
+          - "'lwojcik.debian_lynis second' not in custom_prf.stdout"
+          - "'skip-test=DEB-0811' not in custom_prf.stdout"
+          - "'# BEGIN lwojcik.debian_lynis example' in custom_prf.stdout"

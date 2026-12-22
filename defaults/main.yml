@@ -19,3 +19,5 @@ lynis_alert_suggestions: true
 # For the "skip" entry point: findings to ignore. See the README.
 lynis_skip_name: ""
 lynis_skip_tests: []
+# Or several lists at once, each name with its tests: {hosted: [BOOT-5122], old: []}.
+lynis_skips: {}
